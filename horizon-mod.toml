@@ -1,0 +1,232 @@
+id = "highspeed"
+name = "High-Speed Rail"
+version = "0.1.0"
+description = "Fast minecarts, configurable per block. A port of pcal43's High-Speed Rail to Horizon."
+authors = ["pcal43 (original mod)"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "7ec3f5b46c2cd06bff377e8080bffef3e7edff19"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+# Shared game-side code for the helpers below, inside the game's `minecarts` module.
+[[native.module]]
+id = "carts"
+file = "crates/horizon-client/src/game/entities/minecarts.rs"
+name = "hsr_carts"
+source = "src/support/carts.rs"
+
+# ---- New physics (NewMinecartBehavior) --------------------------------------------------------
+
+# getMaxSpeed
+[[native.mixin]]
+id = "new-max-speed"
+target = "horizon_client::game::minecarts::Game<'_>::max_speed_new"
+kind = "RETURN"
+helper = "src/mixins/new_max_speed.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "c", ty = "&Minecart", value = "c" },
+]
+
+# getSlowdownFactor: natural_slowdown(c, ridden, 0.975) uses 0.997 when ridden, else the factor
+# it is given. On a configured block the call gets ridden = false and the configured factor.
+[[native.mixin]]
+id = "slowdown-ridden"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_ARG"
+selector = "self.natural_slowdown"
+require = 1
+ordinal = 0
+argument = 1
+helper = "src/mixins/slowdown_ridden.rs"
+bindings = [
+  { name = "value", ty = "bool", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+[[native.mixin]]
+id = "slowdown-factor"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_ARG"
+selector = "self.natural_slowdown"
+require = 1
+ordinal = 0
+argument = 2
+helper = "src/mixins/slowdown_factor.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+  { name = "ridden", ty = "bool", value = "$local:ridden:0" },
+]
+
+# calculateBoostTrackSpeed: `len > 0.01` (the first 0.01 is the rider's input check).
+[[native.mixin]]
+id = "boost-slow-threshold"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.01"
+require = 2
+ordinal = 1
+helper = "src/mixins/boost_slow_threshold.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+# calculateBoostTrackSpeed: `len + 0.06`.
+[[native.mixin]]
+id = "boost-factor"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.06"
+require = 1
+ordinal = 0
+helper = "src/mixins/boost_factor.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+# calculateBoostTrackSpeed: `len + 0.2` (the first 0.2 is the slope's water factor).
+[[native.mixin]]
+id = "boost-slow-factor"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.2"
+require = 2
+ordinal = 1
+helper = "src/mixins/boost_slow_factor.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+# calculateHaltTrackSpeed: `before < 0.03`.
+[[native.mixin]]
+id = "halt-threshold"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.03"
+require = 1
+ordinal = 0
+helper = "src/mixins/halt_threshold.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+# calculateHaltTrackSpeed: `v.x * 0.5` and `v.z * 0.5`.
+[[native.mixin]]
+id = "halt-factor-x"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.5"
+require = 2
+ordinal = 0
+helper = "src/mixins/halt_factor.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+[[native.mixin]]
+id = "halt-factor-z"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track_new"
+kind = "MODIFY_CONSTANT"
+selector = "0.5"
+require = 2
+ordinal = 1
+helper = "src/mixins/halt_factor.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "$local:pos:0" },
+]
+
+# AbstractMinecart.useExperimentalMovement: isNewMinecartPhysicsForceEnabled.
+[[native.mixin]]
+id = "force-new-physics"
+target = "horizon_client::game::minecarts::Game<'_>::minecart_improvements"
+kind = "RETURN"
+helper = "src/mixins/new_physics.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+# ---- Old physics (OldMinecartBehavior) --------------------------------------------------------
+
+# getMaxSpeed
+[[native.mixin]]
+id = "old-max-speed"
+target = "horizon_client::game::minecarts::Game<'_>::max_speed"
+kind = "RETURN"
+helper = "src/mixins/old_max_speed.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "c", ty = "&Minecart", value = "c" },
+]
+
+# moveAlongTrack: the 2.0 in `c.horizontal().min(2.0)`.
+[[native.mixin]]
+id = "old-speed-clamp"
+target = "horizon_client::game::minecarts::Game<'_>::move_along_track"
+kind = "MODIFY_CONSTANT"
+selector = "2.0"
+require = 2
+ordinal = 0
+helper = "src/mixins/old_speed_clamp.rs"
+bindings = [
+  { name = "value", ty = "f64", value = "$value" },
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "c", ty = "&Minecart", value = "&*c" },
+]
+
+# ---- Both ---------------------------------------------------------------------------------------
+
+# The start of the cart's tick: the speedometer, and the old physics' clampVelocity. (tick_cart's
+# own body has cfg(test) lines the tool can't copy, so this runs just before its two callers call it:
+# carts on their own, and the cart the player rides.)
+[[native.mixin]]
+id = "tick-head"
+target = "horizon_client::game::minecarts::section_steps::tick"
+kind = "BEFORE_CALL"
+selector = "game.tick_cart"
+require = 1
+ordinal = 0
+helper = "src/mixins/tick_head.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *game" },
+  { name = "c", ty = "&mut Minecart", value = "$local_mut:cart:0" },
+]
+
+[[native.mixin]]
+id = "tick-head-riding"
+target = "horizon_client::game::minecarts::section_steps::tick_riding"
+kind = "AFTER_ASSIGN"
+selector = "game.carts[i].clone"
+require = 1
+ordinal = 0
+helper = "src/mixins/tick_head.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *game" },
+  { name = "c", ty = "&mut Minecart", value = "$local_mut:cart:0" },
+]
+
+# AbstractBoat.getStatus: ice boats move as on ground unless isIceBoatsEnabled.
+[[native.mixin]]
+id = "ice-boats"
+target = "horizon_client::game::boats::Game<'_>::boat_ground_friction"
+kind = "RETURN"
+helper = "src/mixins/boat_friction.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }]
