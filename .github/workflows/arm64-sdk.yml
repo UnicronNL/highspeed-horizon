@@ -6,9 +6,19 @@ name: ARM64 SDK and launcher
 
 on:
   workflow_dispatch:
+    inputs:
+      sdk:
+        description: Build the server SDK
+        type: boolean
+        default: true
+      launcher:
+        description: Build the launcher
+        type: boolean
+        default: true
   push:
     paths:
       - .github/workflows/arm64-sdk.yml
+      - patches/**
 
 env:
   HORIZON_COMMIT: 7ec3f5b46c2cd06bff377e8080bffef3e7edff19
@@ -20,6 +30,7 @@ permissions:
 jobs:
   sdk:
     name: Dedicated-server SDK (linux arm64)
+    if: github.event_name == 'push' || inputs.sdk
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 240
     steps:
@@ -60,6 +71,7 @@ jobs:
 
   launcher:
     name: Launcher (linux arm64)
+    if: github.event_name == 'push' || inputs.launcher
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 180
     steps:
@@ -68,6 +80,13 @@ jobs:
           repository: horizon-rust/horizon
           ref: ${{ env.HORIZON_COMMIT }}
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: mod
+          persist-credentials: false
+      # The launcher ships no Rust for Linux ARM64: add the official Rust 1.99.1 aarch64 downloads.
+      - name: Linux ARM64 Rust for native mods
+        run: git apply mod/patches/launcher-linux-aarch64.patch
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}-aarch64-unknown-linux-gnu
