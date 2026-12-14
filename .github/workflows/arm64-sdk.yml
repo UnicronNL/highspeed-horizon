@@ -1,0 +1,91 @@
+# Builds what Horizon doesn't publish for Linux ARM64, for the exact Horizon commit this mod pins:
+# the dedicated-server mod SDK and the launcher that builds mods against it. The mod itself is then
+# exported on the server (docs/modding/src/how-to/native-mods/07-local-developer-builds.md).
+# Nothing here holds Minecraft files: only Horizon's own code (LGPL-3.0-or-later) and this mod (MIT).
+name: ARM64 SDK and launcher
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/arm64-sdk.yml
+
+env:
+  HORIZON_COMMIT: 7ec3f5b46c2cd06bff377e8080bffef3e7edff19
+  RUST_VERSION: 1.99.1
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    name: Dedicated-server SDK (linux arm64)
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: horizon-rust/horizon
+          ref: ${{ env.HORIZON_COMMIT }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}-aarch64-unknown-linux-gnu
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exact compiler host
+        run: rustc -vV | grep -Fx "host: aarch64-unknown-linux-gnu"
+      - name: ALSA and udev headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+      - name: The runner's cores, memory and disk
+        run: echo "cores=$(nproc) $(grep MemTotal /proc/meminfo)"; df -h / .
+      - name: Build and collect
+        run: python tools/prebuilt_game.py build prebuilt --server
+      - name: Two native starter mods link against the SDK alone
+        run: python tools/prebuilt_game.py smoke prebuilt
+      - name: The installed native game loads both mods
+        timeout-minutes: 10
+        run: python tools/prebuilt_game.py start prebuilt
+      - name: Pack
+        run: tar -cJf sdk-server-aarch64.tar.xz prebuilt && ls -la sdk-server-aarch64.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-server-aarch64
+          path: sdk-server-aarch64.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  launcher:
+    name: Launcher (linux arm64)
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: horizon-rust/horizon
+          ref: ${{ env.HORIZON_COMMIT }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}-aarch64-unknown-linux-gnu
+      - name: Launcher system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev \
+            libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libudev-dev libssl-dev pkg-config
+      - name: Build
+        working-directory: launcher
+        run: cargo build --release --locked
+      - name: Pack
+        run: |
+          launcher/target/release/horizon-launcher --version
+          tar -cJf launcher-aarch64.tar.xz -C launcher/target/release horizon-launcher
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-aarch64
+          path: launcher-aarch64.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
