@@ -1,10 +1,11 @@
 id = "highspeed"
 name = "High-Speed Rail"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fast minecarts, configurable per block. A port of pcal43's High-Speed Rail to Horizon."
 authors = ["pcal43 (original mod)"]
 api = "0.2"
-side = "both"
+# Server-side only, like the Java original: players join with any client, Horizon or vanilla.
+side = "server"
 capabilities = ["registries"]
 
 [native]
